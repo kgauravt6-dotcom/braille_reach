@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrailleReach — Text & PDF to Braille</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.min.mjs" type="module"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07090f;--bg2:#0e1118;--bg3:#141720;--bg4:#1c2030;--bg5:#242840;
+  --border:#252a3d;--border2:#303550;
+  --text:#eef0f8;--text2:#8b92b8;--text3:#4a5070;
+  --green:#00e5a0;--green2:#00b87d;--green-glow:rgba(0,229,160,0.15);
+  --blue:#5b9cf6;--purple:#a78bfa;--amber:#fbbf24;--red:#f87171;
+  --font:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;
+}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+/* ── Hero header ── */
+.hero{background:linear-gradient(160deg,#07090f 0%,#0a0f1e 50%,#080d18 100%);padding:32px 28px 24px;border-bottom:1px solid var(--border);position:relative;overflow:hidden}
+.hero::before{content:'⠿⠷⠯⠟⠻⠽⠾⠿⠷⠯⠟⠻⠽⠾⠿⠷⠯⠟⠻⠽';position:absolute;top:0;right:0;font-size:72px;color:rgba(0,229,160,0.04);letter-spacing:8px;line-height:1.2;pointer-events:none;font-family:serif}
+.hero-inner{max-width:760px;margin:0 auto;position:relative}
+.hero-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-braille{font-size:28px;color:var(--green);letter-spacing:4px;font-family:serif}
+.logo-text{font-size:20px;font-weight:700;color:#fff;letter-spacing:-0.3px}
+.logo-text span{color:var(--green)}
+.hero-tags{display:flex;gap:6px;flex-wrap:wrap}
+.htag{font-size:9px;padding:3px 8px;border-radius:5px;font-weight:600;letter-spacing:0.05em;border:1px solid var(--border2);color:var(--text3);font-family:var(--mono)}
+.htag.g{border-color:rgba(0,229,160,0.4);color:var(--green);background:rgba(0,229,160,0.06)}
+.hero-sub{margin-top:10px;font-size:13px;color:var(--text3);line-height:1.5}
+
+/* ── Nav ── */
+.nav{background:var(--bg2);border-bottom:1px solid var(--border);display:flex;padding:0 28px;overflow-x:auto;gap:0}
+.nav::-webkit-scrollbar{height:0}
+.ntab{padding:12px 16px;font-size:12px;font-weight:600;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.15s;white-space:nowrap;display:flex;align-items:center;gap:6px;letter-spacing:0.02em}
+.ntab:hover:not(.active){color:var(--text2)}
+.ntab.active{color:var(--green);border-bottom-color:var(--green)}
+.ntab .nbadge{background:var(--green);color:#000;font-size:9px;padding:1px 5px;border-radius:99px;font-weight:700;display:none}
+.ntab .nbadge.show{display:inline}
+
+/* ── Layout ── */
+.page{display:none;padding:20px 28px;max-width:760px;margin:0 auto}
+.page.active{display:block}
+
+/* ── Cards ── */
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:20px 22px;margin-bottom:14px;transition:border-color 0.2s}
+.card:hover{border-color:var(--border2)}
+.card-hd{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;gap:10px}
+.card-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text3);font-family:var(--mono)}
+.card-desc{font-size:11px;color:var(--text3);margin-top:3px;line-height:1.5}
+
+/* ── Input method selector ── */
+.input-methods{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:4px}
+.imc{border:1.5px solid var(--border);border-radius:12px;padding:14px 10px;text-align:center;cursor:pointer;transition:all 0.2s;background:var(--bg3);position:relative}
+.imc:hover{border-color:var(--border2);background:var(--bg4)}
+.imc.active{border-color:var(--green);background:rgba(0,229,160,0.06);box-shadow:0 0 0 1px rgba(0,229,160,0.2),0 4px 20px rgba(0,229,160,0.08)}
+.imc-icon{font-size:22px;margin-bottom:6px;display:block}
+.imc-label{font-size:11px;font-weight:600;color:var(--text2)}
+.imc-sub{font-size:9px;color:var(--text3);margin-top:3px;font-family:var(--mono)}
+.imc.active .imc-label{color:var(--green)}
+.new-badge{position:absolute;top:6px;right:6px;background:var(--green);color:#000;font-size:8px;font-weight:700;padding:1px 5px;border-radius:4px;font-family:var(--mono)}
+
+/* ── Drop zone ── */
+.dz{border:1.5px dashed var(--border2);border-radius:12px;padding:28px 20px;text-align:center;cursor:pointer;position:relative;transition:all 0.2s;background:var(--bg3)}
+.dz:hover,.dz.over{background:rgba(0,229,160,0.04);border-color:var(--green)}
+.dz input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.dz-icon{font-size:36px;margin-bottom:10px;display:block}
+.dz-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:4px}
+.dz-sub{font-size:11px;color:var(--text3)}
+.dz-formats{display:flex;gap:6px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.fmt-tag{font-size:9px;padding:2px 7px;border-radius:4px;border:1px solid var(--border2);color:var(--text3);font-family:var(--mono);font-weight:600}
+.fmt-tag.active-fmt{border-color:rgba(0,229,160,0.5);color:var(--green)}
+
+/* ── PDF progress ── */
+.pdf-progress{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-top:12px;display:none}
+.pdf-prog-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.pdf-prog-title{font-size:12px;font-weight:600;color:var(--text2)}
+.pdf-prog-count{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.pdf-pbar{height:4px;background:var(--bg5);border-radius:2px;overflow:hidden}
+.pdf-pfill{height:100%;background:linear-gradient(90deg,var(--green2),var(--green));border-radius:2px;width:0%;transition:width 0.3s}
+.pdf-page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:12px;max-height:200px;overflow-y:auto}
+.pdf-page-thumb{background:var(--bg4);border:1px solid var(--border);border-radius:6px;padding:8px;cursor:pointer;transition:border-color 0.15s;text-align:center}
+.pdf-page-thumb:hover{border-color:var(--green)}
+.pdf-page-thumb.done{border-color:rgba(0,229,160,0.4)}
+.pdf-page-thumb.active-page{border-color:var(--green);background:rgba(0,229,160,0.08)}
+.pdf-page-num{font-size:10px;color:var(--text3);font-family:var(--mono);margin-top:4px}
+.pdf-page-canvas{width:100%;border-radius:3px;display:block;max-height:80px;object-fit:contain}
+
+/* ── Preprocessing ── */
+.preproc-header{display:flex;justify-content:space-between;align-items:center;cursor:pointer;padding:2px 0}
+.preproc-body{margin-top:12px;display:none}
+.preproc-body.open{display:block}
+.pre-modes{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}
+.pm{font-size:10px;padding:4px 11px;border:1px solid var(--border);border-radius:99px;background:transparent;color:var(--text3);cursor:pointer;transition:all 0.15s;font-weight:600}
+.pm:hover{color:var(--text2);border-color:var(--border2)}
+.pm.active{background:var(--green);color:#000;border-color:var(--green)}
+.pre-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}
+.ctrl label{font-size:11px;color:var(--text3);display:flex;justify-content:space-between;margin-bottom:5px}
+.ctrl label b{color:var(--text2);font-weight:500;font-family:var(--mono)}
+input[type=range]{width:100%;accent-color:var(--green);height:3px;cursor:pointer}
+.previews-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.prev-box p{font-size:9px;color:var(--text3);margin-bottom:4px;text-align:center;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.08em}
+.prev-box img,.prev-box canvas{width:100%;max-height:140px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:var(--bg3);display:block}
+
+/* ── Buttons ── */
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;font-size:12px;font-weight:600;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--text2);cursor:pointer;transition:all 0.15s;white-space:nowrap;font-family:var(--font);letter-spacing:0.01em}
+.btn:hover:not(:disabled){background:var(--bg4);border-color:var(--border2);color:var(--text)}
+.btn:disabled{opacity:0.3;cursor:not-allowed}
+.btn-green{background:var(--green);color:#000;border-color:var(--green);font-weight:700}
+.btn-green:hover:not(:disabled){background:var(--green2);border-color:var(--green2);color:#000}
+.btn-blue{background:rgba(91,156,246,0.12);color:var(--blue);border-color:rgba(91,156,246,0.35)}
+.btn-blue:hover:not(:disabled){background:rgba(91,156,246,0.22);color:var(--blue)}
+.btn-purple{background:rgba(167,139,250,0.12);color:var(--purple);border-color:rgba(167,139,250,0.35)}
+.btn-red{color:var(--red);border-color:rgba(248,113,113,0.35)}
+.btn-red:hover:not(:disabled){background:rgba(248,113,113,0.1);color:var(--red)}
+.btn-sm{padding:5px 11px;font-size:11px;border-radius:8px}
+.btn-full{width:100%;justify-content:center;padding:12px;font-size:13px;margin-top:12px}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+
+/* ── Inputs ── */
+textarea{width:100%;resize:vertical;font-size:13px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg3);color:var(--text);min-height:90px;font-family:var(--font);line-height:1.6}
+textarea:focus{outline:none;border-color:var(--green)}
+select,input[type=text],input[type=url]{font-size:12px;padding:7px 11px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text2);font-family:var(--font)}
+select:focus,input:focus{outline:none;border-color:var(--green)}
+input[type=checkbox]{accent-color:var(--green);width:15px;height:15px;cursor:pointer}
+
+/* ── Badges ── */
+.badge{font-size:10px;padding:3px 9px;border-radius:99px;font-weight:600;background:var(--bg4);color:var(--text3);border:1px solid var(--border);font-family:var(--mono)}
+.badge-ok{background:rgba(0,229,160,0.1);color:var(--green);border-color:rgba(0,229,160,0.3)}
+.badge-amber{background:rgba(251,191,36,0.1);color:var(--amber);border-color:rgba(251,191,36,0.3)}
+.badge-red{background:rgba(248,113,113,0.1);color:var(--red);border-color:rgba(248,113,113,0.3)}
+.badge-blue{background:rgba(91,156,246,0.1);color:var(--blue);border-color:rgba(91,156,246,0.3)}
+
+/* ── Progress bar ── */
+.pbar-wrap{margin-top:10px;display:none}
+.pbar{height:3px;background:var(--bg5);border-radius:2px;overflow:hidden;margin-top:5px}
+.pfill{height:100%;background:linear-gradient(90deg,var(--green2),var(--green));width:0%;transition:width 0.3s}
+.plabel{font-size:11px;color:var(--text3);font-family:var(--mono)}
+
+/* ── Confidence ── */
+.conf-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.conf-label{font-size:11px;color:var(--text3);font-family:var(--mono);white-space:nowrap}
+.conf-bar-wrap{flex:1;height:3px;background:var(--bg5);border-radius:2px}
+.conf-bar{height:100%;border-radius:2px;transition:width 0.4s,background 0.4s}
+
+/* ── Braille output ── */
+.braille-section{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:12px}
+.braille-nav{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.braille-page-info{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.braille-out{font-size:22px;letter-spacing:5px;line-height:2;word-break:break-all;color:var(--text);font-family:serif;min-height:50px}
+.pin-grid{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+.cell{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px;background:var(--bg4);border-radius:5px;border:1px solid var(--border)}
+.dot{width:8px;height:8px;border-radius:50%;background:#1a1e30}
+.dot.on{background:var(--green);box-shadow:0 0 4px rgba(0,229,160,0.5)}
+
+/* ── Voice ── */
+.mic-area{text-align:center;padding:20px 0}
+.mic-ring{width:80px;height:80px;border-radius:50%;border:2px solid var(--purple);background:rgba(167,139,250,0.08);cursor:pointer;display:flex;align-items:center;justify-content:center;margin:0 auto;font-size:30px;transition:all 0.2s}
+.mic-ring:hover{background:rgba(167,139,250,0.15)}
+.mic-ring.active{border-color:var(--red);background:rgba(248,113,113,0.12);animation:mic-pulse 1.2s ease-in-out infinite}
+@keyframes mic-pulse{0%,100%{box-shadow:0 0 0 0 rgba(248,113,113,0.4)}50%{box-shadow:0 0 0 16px rgba(248,113,113,0)}}
+.vbars{display:flex;align-items:center;gap:3px;justify-content:center;height:24px;margin:10px auto}
+.vbar{width:3px;border-radius:2px;background:var(--purple);transition:height 0.08s}
+
+/* ── Device ── */
+.dev-tabs{display:flex;gap:2px;margin-bottom:14px;background:var(--bg3);padding:4px;border-radius:10px}
+.dtab{flex:1;padding:7px 10px;font-size:11px;border-radius:7px;cursor:pointer;color:var(--text3);transition:all 0.15s;font-weight:600;text-align:center}
+.dtab.active{background:var(--bg2);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,0.4)}
+.pi-box{background:linear-gradient(135deg,#080f14,#060d10);border:1px solid #1a3a28;border-radius:10px;padding:14px;margin-bottom:12px;font-size:12px;color:var(--text2);line-height:1.8}
+.pi-box code{background:rgba(0,229,160,0.1);padding:1px 6px;border-radius:4px;font-family:var(--mono);color:var(--green);font-size:11px}
+.pi-code-area{font-family:var(--mono);font-size:10px;color:var(--green);background:#040608;border:1px solid #1a3a28;width:100%;margin-top:8px;resize:none;padding:12px;border-radius:8px;line-height:1.7}
+.conn-indicator{display:flex;align-items:center;gap:8px}
+.sdot{width:8px;height:8px;border-radius:50%;background:var(--border);flex-shrink:0;transition:all 0.3s}
+.sdot.on{background:var(--green);box-shadow:0 0 6px rgba(0,229,160,0.6)}
+.sdot.connecting{background:var(--amber);animation:blink 0.8s infinite alternate}
+.sdot.sending{background:var(--blue);animation:blink 0.4s infinite alternate}
+@keyframes blink{from{opacity:1}to{opacity:0.3}}
+
+/* ── Log ── */
+.log{font-family:var(--mono);font-size:10px;color:var(--text3);background:#040608;border-radius:8px;padding:10px 12px;margin-top:10px;max-height:90px;overflow-y:auto;line-height:1.8;border:1px solid var(--bg3)}
+.log .ts{color:#2a2f45;margin-right:6px}
+
+/* ── History ── */
+.hist-item{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:13px 14px;margin-bottom:8px;cursor:pointer;transition:border-color 0.15s}
+.hist-item:hover{border-color:var(--green)}
+.hist-text{font-size:12px;color:var(--text2);line-height:1.4;margin-bottom:5px}
+.hist-braille{font-size:15px;letter-spacing:3px;color:var(--green);font-family:serif}
+.hist-meta{font-size:10px;color:var(--text3);font-family:var(--mono);margin-top:5px}
+.hist-source{display:inline-flex;align-items:center;gap:4px;font-size:9px;padding:2px 7px;border-radius:4px;border:1px solid var(--border);color:var(--text3);font-family:var(--mono);margin-right:6px}
+
+/* ── Settings ── */
+.set-row{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid var(--border)}
+.set-row:last-child{border-bottom:none}
+.set-label{font-size:13px;color:var(--text);font-weight:500}
+.set-desc{font-size:11px;color:var(--text3);margin-top:2px;line-height:1.4}
+
+/* ── Model banner ── */
+.model-banner{background:linear-gradient(135deg,#080e1e,#060b14);border:1px solid rgba(91,156,246,0.2);border-radius:12px;padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px}
+.model-icon{font-size:26px;flex-shrink:0}
+.model-name{font-size:12px;font-weight:700;color:var(--blue);font-family:var(--mono)}
+.model-desc{font-size:11px;color:var(--text3);margin-top:2px;line-height:1.4}
+.model-pill{font-size:10px;padding:3px 9px;border-radius:99px;font-weight:600;border:1px solid;font-family:var(--mono)}
+.mp-idle{border-color:var(--border2);color:var(--text3)}
+.mp-loading{border-color:rgba(251,191,36,0.5);color:var(--amber);background:rgba(251,191,36,0.08);animation:blink 1s infinite alternate}
+.mp-ready{border-color:rgba(0,229,160,0.4);color:var(--green);background:rgba(0,229,160,0.08)}
+.mp-error{border-color:rgba(248,113,113,0.4);color:var(--red);background:rgba(248,113,113,0.08)}
+
+/* ── PDF page list ── */
+.page-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.page-pill{font-size:10px;padding:3px 9px;border-radius:6px;border:1px solid var(--border);color:var(--text3);cursor:pointer;font-family:var(--mono);transition:all 0.15s}
+.page-pill:hover{border-color:var(--border2);color:var(--text2)}
+.page-pill.done{border-color:rgba(0,229,160,0.3);color:var(--green);background:rgba(0,229,160,0.06)}
+.page-pill.current{border-color:var(--green);color:var(--green);background:rgba(0,229,160,0.12);font-weight:700}
+.page-pill.processing{border-color:rgba(251,191,36,0.4);color:var(--amber);animation:blink 0.8s infinite alternate}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(8px);background:var(--bg2);border:1px solid var(--green);color:var(--green);padding:11px 22px;border-radius:12px;font-size:12px;font-weight:600;z-index:999;opacity:0;transition:all 0.25s;pointer-events:none;font-family:var(--mono)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ── Spinner ── */
+.spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,0.1);border-top-color:currentColor;border-radius:50%;animation:rot 0.7s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+/* ── Retry banner ── */
+.retry-banner{background:rgba(167,139,250,0.08);border:1px solid rgba(167,139,250,0.2);border-radius:8px;padding:10px 12px;margin-top:10px;font-size:11px;color:var(--purple);display:none;font-family:var(--mono)}
+
+/* ── Export grid ── */
+.export-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* ── Divider ── */
+.divider{height:1px;background:var(--border);margin:16px 0}
+
+/* ── Stats row ── */
+.stats-row{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
+.stat{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px 14px;flex:1;min-width:100px}
+.stat-val{font-size:20px;font-weight:700;color:var(--green);font-family:var(--mono)}
+.stat-label{font-size:10px;color:var(--text3);margin-top:2px;text-transform:uppercase;letter-spacing:0.08em}
+
+/* ── Section collapsible ── */
+.collapse-arrow{transition:transform 0.2s;color:var(--text3)}
+.collapse-arrow.open{transform:rotate(180deg)}
+
+/* ── Model cards ── */
+.model-card{border:1.5px solid var(--border);border-radius:10px;padding:12px;cursor:pointer;transition:all 0.2s;background:var(--bg3)}
+.model-card:hover{border-color:var(--border2);background:var(--bg4)}
+.model-card.active{border-color:var(--green);background:rgba(0,229,160,0.06)}
+.mc-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+.mc-name{font-size:11px;font-weight:700;color:var(--text);font-family:var(--mono)}
+.mc-size{font-size:9px;color:var(--text3);font-family:var(--mono);background:var(--bg5);padding:2px 5px;border-radius:4px}
+.mc-tag{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid rgba(0,229,160,0.3);color:var(--green);background:rgba(0,229,160,0.1);display:inline-block;margin-bottom:8px;font-family:var(--mono)}
+.mc-bars{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.mc-bar-row{display:flex;align-items:center;gap:6px}
+.mc-bar-row span{font-size:9px;color:var(--text3);width:50px;flex-shrink:0;font-family:var(--mono)}
+.mc-bar{flex:1;height:3px;background:var(--bg5);border-radius:2px}
+.mc-fill{height:100%;border-radius:2px;transition:width 0.4s,background 0.4s}
+.model-card.active .mc-fill{background:var(--green)}
+.model-card:not(.active) .mc-fill{background:var(--border2)}
+.mc-load-time{font-size:9px;color:var(--text3);font-family:var(--mono)}
+.model-card.active .mc-load-time{color:var(--green)}
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-inner">
+    <div class="hero-top">
+      <div class="logo">
+        <div class="logo-braille">⠃⠗</div>
+        <div class="logo-text">Braille<span>Reach</span></div>
+      </div>
+      <div class="hero-tags">
+        <span class="htag g">FREE</span>
+        <span class="htag g">OPEN SOURCE</span>
+        <span class="htag">NO API KEY</span>
+        <span class="htag">OFFLINE</span>
+      </div>
+    </div>
+    <div class="hero-sub">Photo · PDF · Voice → Braille — works on any device, connects to Raspberry Pi</div>
+  </div>
+</div>
+
+<!-- NAV -->
+<div class="nav">
+  <div class="ntab active" onclick="showPage('convert',this)">🔄 Convert</div>
+  <div class="ntab" onclick="showPage('device',this)">🖥️ Device</div>
+  <div class="ntab" onclick="showPage('history',this)">📜 History <span class="nbadge" id="hist-badge">0</span></div>
+  <div class="ntab" onclick="showPage('export',this)">📤 Export</div>
+  <div class="ntab" onclick="showPage('settings',this)">⚙️ Settings</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ══════════════════════════════ CONVERT ══════════════════════════════ -->
+<div class="page active" id="page-convert">
+
+  <!-- Model selector -->
+  <div class="model-banner" style="flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;gap:12px;width:100%">
+      <div class="model-icon">🧠</div>
+      <div style="flex:1">
+        <div class="model-name" id="model-name-display">Microsoft TrOCR · Handwriting Recognition</div>
+        <div class="model-desc" id="model-desc-display">Transformer model trained on messy handwriting. Loads in browser — free, no server needed.</div>
+      </div>
+      <span class="model-pill mp-idle" id="model-pill">not loaded</span>
+    </div>
+    <!-- Model cards -->
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%">
+      <div class="model-card active" id="mc-small" onclick="selectModel('small',this)">
+        <div class="mc-top">
+          <span class="mc-name">TrOCR Small</span>
+          <span class="mc-size">~90 MB</span>
+        </div>
+        <div class="mc-tag">Handwriting</div>
+        <div class="mc-bars">
+          <div class="mc-bar-row"><span>Speed</span><div class="mc-bar"><div class="mc-fill" style="width:90%"></div></div></div>
+          <div class="mc-bar-row"><span>Accuracy</span><div class="mc-bar"><div class="mc-fill" style="width:55%"></div></div></div>
+        </div>
+        <div class="mc-load-time">~30s first load</div>
+      </div>
+      <div class="model-card" id="mc-base" onclick="selectModel('base',this)">
+        <div class="mc-top">
+          <span class="mc-name">TrOCR Base</span>
+          <span class="mc-size">~350 MB</span>
+        </div>
+        <div class="mc-tag" style="background:rgba(251,191,36,0.12);border-color:rgba(251,191,36,0.3);color:var(--amber)">Better accuracy</div>
+        <div class="mc-bars">
+          <div class="mc-bar-row"><span>Speed</span><div class="mc-bar"><div class="mc-fill" style="width:50%"></div></div></div>
+          <div class="mc-bar-row"><span>Accuracy</span><div class="mc-bar"><div class="mc-fill" style="width:82%"></div></div></div>
+        </div>
+        <div class="mc-load-time">~2–3 min first load</div>
+      </div>
+      <div class="model-card" id="mc-printed" onclick="selectModel('printed',this)">
+        <div class="mc-top">
+          <span class="mc-name">TrOCR Printed</span>
+          <span class="mc-size">~90 MB</span>
+        </div>
+        <div class="mc-tag" style="background:rgba(91,156,246,0.12);border-color:rgba(91,156,246,0.3);color:var(--blue)">Printed text</div>
+        <div class="mc-bars">
+          <div class="mc-bar-row"><span>Speed</span><div class="mc-bar"><div class="mc-fill" style="width:88%"></div></div></div>
+          <div class="mc-bar-row"><span>Accuracy</span><div class="mc-bar"><div class="mc-fill" style="width:75%"></div></div></div>
+        </div>
+        <div class="mc-load-time">~30s first load</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;width:100%;flex-wrap:wrap">
+      <button class="btn btn-blue btn-sm" onclick="preloadModel()">⬇ Pre-load selected model</button>
+      <span style="font-size:10px;color:var(--text3);font-family:var(--mono)">Models cache in browser after first download</span>
+      <span id="cached-hint" style="font-size:10px;color:var(--green);font-family:var(--mono);display:none">✓ cached</span>
+    </div>
+  </div>
+
+  <!-- Input method -->
+  <div class="card">
+    <div class="card-title" style="margin-bottom:12px">Choose input</div>
+    <div class="input-methods">
+      <div class="imc active" id="ic-image" onclick="switchInput('image')">
+        <span class="imc-icon">📷</span>
+        <div class="imc-label">Photo</div>
+        <div class="imc-sub">TrOCR AI</div>
+      </div>
+      <div class="imc" id="ic-pdf" onclick="switchInput('pdf')">
+        <span class="imc-icon">📄</span>
+        <div class="imc-label">PDF</div>
+        <div class="imc-sub">Up to 50 pages</div>
+        <span class="new-badge">NEW</span>
+      </div>
+      <div class="imc" id="ic-voice" onclick="switchInput('voice')">
+        <span class="imc-icon">🎙️</span>
+        <div class="imc-label">Voice</div>
+        <div class="imc-sub">Speak text</div>
+      </div>
+      <div class="imc" id="ic-type" onclick="switchInput('type')">
+        <span class="imc-icon">⌨️</span>
+        <div class="imc-label">Type</div>
+        <div class="imc-sub">Manual input</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── IMAGE ── -->
+  <div id="sec-image">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">Upload photo</div><div class="card-desc">Handwriting, prescriptions, notes, printed text</div></div>
+        <span class="badge" id="img-badge">no image</span>
+      </div>
+      <div class="dz" id="dz-img">
+        <input type="file" id="fi-img" accept="image/*" capture="environment">
+        <span class="dz-icon">📷</span>
+        <div class="dz-title">Drop image here or tap to upload</div>
+        <div class="dz-sub">Optimised for messy handwriting & prescriptions</div>
+        <div class="dz-formats">
+          <span class="fmt-tag active-fmt">JPG</span><span class="fmt-tag active-fmt">PNG</span>
+          <span class="fmt-tag active-fmt">WEBP</span><span class="fmt-tag active-fmt">HEIC</span>
+        </div>
+      </div>
+      <div class="previews-row" id="previews" style="display:none">
+        <div class="prev-box"><p>Original</p><img id="orig-img" alt="original"></div>
+        <div class="prev-box"><p>Enhanced for AI</p><canvas id="proc-canvas"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="preproc-header" onclick="togglePreproc()">
+        <div class="card-title">Image enhancement</div>
+        <span class="collapse-arrow" id="preproc-arrow">▼</span>
+      </div>
+      <div class="preproc-body open" id="preproc-body">
+        <div class="pre-modes" style="margin-top:12px">
+          <button class="pm active" onclick="setMode('prescription',this)">Prescription</button>
+          <button class="pm" onclick="setMode('handwriting',this)">Handwriting</button>
+          <button class="pm" onclick="setMode('notes',this)">Notes/paper</button>
+          <button class="pm" onclick="setMode('dark',this)">Dark bg</button>
+          <button class="pm" onclick="setMode('auto',this)">Auto</button>
+        </div>
+        <div class="pre-grid">
+          <div class="ctrl"><label>Scale <b id="sv">3×</b></label><input type="range" id="sc" min="1" max="5" step="0.5" value="3" oninput="updSl('sv',this.value,'×');reprocess()"></div>
+          <div class="ctrl"><label>Threshold <b id="tv">110</b></label><input type="range" id="th" min="40" max="230" value="110" oninput="updSl('tv',this.value,'');reprocess()"></div>
+          <div class="ctrl"><label>Contrast <b id="cv">2.5×</b></label><input type="range" id="ct" min="1" max="5" step="0.1" value="2.5" oninput="updSl('cv',parseFloat(this.value).toFixed(1),'×');reprocess()"></div>
+          <div class="ctrl"><label>Sharpen <b id="dv">strong</b></label><input type="range" id="dn" min="0" max="2" step="1" value="2" oninput="updSl('dv',['off','on','strong'][this.value],'');reprocess()"></div>
+        </div>
+      </div>
+      <div class="row-btns">
+        <button class="btn btn-green" id="ocr-btn" onclick="doOCR()" disabled>🧠 Extract text</button>
+        <button class="btn btn-blue btn-sm" id="retry-btn" onclick="autoRetry()" disabled>🔁 Auto-retry</button>
+        <button class="btn btn-sm" onclick="resetAll()">↺ Clear</button>
+      </div>
+      <div class="pbar-wrap" id="pb"><div class="plabel" id="plbl">Loading…</div><div class="pbar"><div class="pfill" id="pfill"></div></div></div>
+      <div class="retry-banner" id="retry-banner"></div>
+    </div>
+  </div>
+
+  <!-- ── PDF ── -->
+  <div id="sec-pdf" style="display:none">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">Upload PDF</div><div class="card-desc">Converts each page to braille — up to 50 pages</div></div>
+        <span class="badge" id="pdf-badge">no file</span>
+      </div>
+      <div class="dz" id="dz-pdf">
+        <input type="file" id="fi-pdf" accept="application/pdf">
+        <span class="dz-icon">📄</span>
+        <div class="dz-title">Drop PDF here or tap to upload</div>
+        <div class="dz-sub">Text-based PDFs extract instantly · Scanned PDFs use OCR</div>
+        <div class="dz-formats">
+          <span class="fmt-tag active-fmt">PDF</span>
+          <span class="fmt-tag">max 50 pages</span>
+        </div>
+      </div>
+
+      <!-- PDF progress panel -->
+      <div class="pdf-progress" id="pdf-progress">
+        <div class="pdf-prog-hd">
+          <span class="pdf-prog-title" id="pdf-prog-title">Reading PDF…</span>
+          <span class="pdf-prog-count" id="pdf-prog-count">0 / 0 pages</span>
+        </div>
+        <div class="pdf-pbar"><div class="pdf-pfill" id="pdf-pfill"></div></div>
+        <div class="page-pills" id="page-pills"></div>
+      </div>
+
+      <!-- PDF stats -->
+      <div class="stats-row" id="pdf-stats" style="display:none">
+        <div class="stat"><div class="stat-val" id="stat-pages">0</div><div class="stat-label">Pages</div></div>
+        <div class="stat"><div class="stat-val" id="stat-chars">0</div><div class="stat-label">Characters</div></div>
+        <div class="stat"><div class="stat-val" id="stat-cells">0</div><div class="stat-label">Braille cells</div></div>
+      </div>
+
+      <div class="row-btns" id="pdf-actions" style="display:none">
+        <button class="btn btn-green" onclick="convertAllPagesToBraille()">⠃ Convert all to braille</button>
+        <button class="btn btn-blue btn-sm" onclick="exportPDFBraille()">📤 Export all pages</button>
+        <button class="btn btn-sm" onclick="resetPDF()">↺ Clear</button>
+      </div>
+    </div>
+
+    <!-- Page navigator -->
+    <div class="card" id="pdf-page-nav" style="display:none">
+      <div class="card-hd">
+        <div class="card-title">Pages</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button class="btn btn-sm" id="prev-pg" onclick="navPage(-1)">← Prev</button>
+          <span class="badge" id="cur-page-badge">Page 1</span>
+          <button class="btn btn-sm" id="next-pg" onclick="navPage(1)">Next →</button>
+        </div>
+      </div>
+      <div id="page-pill-nav" class="page-pills"></div>
+    </div>
+  </div>
+
+  <!-- ── VOICE ── -->
+  <div id="sec-voice" style="display:none">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">Voice input</div><div class="card-desc">Chrome Web Speech API — free, no account</div></div>
+        <span class="badge" id="voice-badge">ready</span>
+      </div>
+      <div class="mic-area">
+        <div class="mic-ring" id="mic-btn" onclick="toggleMic()">🎙️</div>
+        <p style="font-size:12px;color:var(--text3);margin-top:12px" id="mic-label">Click to start speaking</p>
+        <div class="vbars" id="vbars" style="display:none">
+          <div class="vbar" id="vb1" style="height:5px"></div><div class="vbar" id="vb2" style="height:9px"></div>
+          <div class="vbar" id="vb3" style="height:15px"></div><div class="vbar" id="vb4" style="height:9px"></div>
+          <div class="vbar" id="vb5" style="height:5px"></div>
+        </div>
+        <p id="interim" style="font-size:12px;color:var(--purple);margin-top:8px;min-height:18px;font-style:italic;font-family:var(--font)"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TYPE ── -->
+  <div id="sec-type" style="display:none">
+    <div class="card">
+      <div class="card-title" style="margin-bottom:10px">Type your text</div>
+      <textarea id="type-input" placeholder="Type or paste text here…" oninput="$('ta').value=this.value;onEdit()" rows="6"></textarea>
+    </div>
+  </div>
+
+  <!-- Extracted text -->
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Text</div></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <span class="badge" id="ocr-badge">waiting</span>
+        <button class="btn btn-sm" onclick="speakText()">🔊 Read</button>
+        <button class="btn btn-sm" onclick="copyText()">📋 Copy</button>
+      </div>
+    </div>
+    <div id="conf-row" style="display:none" class="conf-row">
+      <span class="conf-label" id="conf-label">Confidence: —</span>
+      <div class="conf-bar-wrap"><div class="conf-bar" id="conf-bar" style="width:0%"></div></div>
+    </div>
+    <textarea id="ta" placeholder="Extracted text appears here — edit if needed" oninput="onEdit()"></textarea>
+  </div>
+
+  <!-- Braille output -->
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Braille output</div></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <span class="badge" id="br-badge">0 cells</span>
+        <button class="btn btn-sm" onclick="copyBraille()">📋 Copy</button>
+        <button class="btn btn-sm" onclick="speakText()">🔊</button>
+      </div>
+    </div>
+    <div class="braille-section">
+      <div class="braille-out" id="br-out">⠀</div>
+      <div class="pin-grid" id="pins"></div>
+    </div>
+  </div>
+
+  <!-- Send -->
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Send to device</div></div>
+      <div class="conn-indicator"><span class="sdot" id="cdot"></span><span id="clbl" style="font-size:11px;color:var(--text3)">not connected — go to Device tab</span></div>
+    </div>
+    <button class="btn btn-green btn-full" id="send-btn" onclick="sendDev()" disabled>▶ Send to braille display</button>
+    <div class="log" id="lg"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ DEVICE ══════════════════════════════ -->
+<div class="page" id="page-device">
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Connect to braille display</div><div class="card-desc">Raspberry Pi via WiFi WebSocket or USB cable</div></div>
+      <div class="conn-indicator"><span class="sdot" id="cdot2"></span><span id="clbl2" style="font-size:11px;color:var(--text3)">not connected</span></div>
+    </div>
+    <div class="dev-tabs">
+      <div class="dtab active" onclick="switchDevTab('ws',this)">🌐 WiFi / WebSocket</div>
+      <div class="dtab" onclick="switchDevTab('serial',this)">🔌 USB Serial</div>
+      <div class="dtab" onclick="switchDevTab('ble',this)">📶 Bluetooth</div>
+    </div>
+
+    <div id="dt-ws">
+      <div class="pi-box">
+        <b style="color:var(--green)">One-time Pi setup:</b><br>
+        1. <code>pip install websockets pyserial</code><br>
+        2. Copy the code below → save as <code>braille_server.py</code><br>
+        3. Run: <code>python3 braille_server.py</code><br>
+        4. Find Pi IP: <code>hostname -I</code> → enter below
+      </div>
+      <textarea class="pi-code-area" id="pi-code" rows="16">import asyncio, websockets, json, serial
+
+SERIAL_PORT = "/dev/ttyUSB0"   # change this: ls /dev/tty*
+BAUD = 115200
+
+async def handler(websocket):
+    print(f"Browser connected: {websocket.remote_address}")
+    async for message in websocket:
+        try:
+            data = json.loads(message)
+            if data.get("test"):
+                await websocket.send(json.dumps({"status": "test_ok"}))
+                continue
+            braille = data.get("braille", "")
+            cells   = data.get("cells", [])
+            print(f"Received: {braille[:40]}... ({len(cells)} cells)")
+            try:
+                with serial.Serial(SERIAL_PORT, BAUD, timeout=1) as ser:
+                    payload = json.dumps({"cells": cells}) + "\n"
+                    ser.write(payload.encode())
+                    print("Sent to display ✓")
+            except Exception as e:
+                print(f"Serial error (display may not be connected): {e}")
+            await websocket.send(json.dumps({"status": "ok", "cells": len(cells)}))
+        except Exception as e:
+            print(f"Error: {e}")
+
+async def main():
+    print("BrailleReach server on ws://0.0.0.0:8765")
+    print("Find Pi IP with: hostname -I")
+    async with websockets.serve(handler, "0.0.0.0", 8765):
+        await asyncio.Future()
+
+asyncio.run(main())</textarea>
+      <div class="row-btns" style="margin-top:10px">
+        <input type="text" id="ws-ip" placeholder="Pi IP e.g. 192.168.1.100" style="flex:1;min-width:160px">
+        <input type="text" id="ws-port" value="8765" style="width:70px">
+        <button class="btn btn-green btn-sm" onclick="connWS()">Connect</button>
+        <button class="btn btn-sm btn-red" onclick="disconnDev()">Disconnect</button>
+      </div>
+      <div class="row-btns">
+        <button class="btn btn-sm btn-blue" onclick="testConn()">🧪 Test connection</button>
+        <button class="btn btn-sm" onclick="copyPiCode()">📋 Copy Pi code</button>
+      </div>
+    </div>
+
+    <div id="dt-serial" style="display:none">
+      <div class="pi-box">Connect Pi to PC via USB. Same Python server handles both USB and WiFi simultaneously.</div>
+      <div class="row-btns">
+        <select id="baud"><option>9600</option><option selected>115200</option><option>57600</option></select>
+        <button class="btn btn-green btn-sm" onclick="connSerial()">⚡ Select port & connect</button>
+      </div>
+      <p style="font-size:11px;color:var(--text3);margin-top:8px">Requires Chrome or Edge browser.</p>
+    </div>
+
+    <div id="dt-ble" style="display:none">
+      <div class="pi-box">Install on Pi: <code>pip install bleak</code> then run a BLE GATT server.</div>
+      <div class="row-btns">
+        <input type="text" id="ble-svc" placeholder="Service UUID (optional)" style="flex:1">
+        <button class="btn btn-green btn-sm" onclick="connBLE()">📶 Scan & connect</button>
+      </div>
+    </div>
+    <div class="log" id="dev-log"></div>
+  </div>
+
+  <!-- Arduino code -->
+  <div class="card">
+    <div class="card-hd"><div><div class="card-title">Arduino / ESP32 firmware</div><div class="card-desc">If using ESP32 or Arduino instead of Pi</div></div><button class="btn btn-sm" onclick="copyArduino()">📋 Copy</button></div>
+    <textarea class="pi-code-area" id="arduino-code" rows="18">#include &lt;ArduinoJson.h&gt;
+
+// Pin assignments — 6 dots per braille cell
+// Change to match your wiring
+const int PINS[] = {2, 3, 4, 5, 6, 7};
+const int N = 6;
+
+void setup() {
+  Serial.begin(115200);
+  for (int i = 0; i &lt; N; i++) {
+    pinMode(PINS[i], OUTPUT);
+    digitalWrite(PINS[i], LOW);
+  }
+  Serial.println("{\"status\":\"ready\"}");
+}
+
+void loop() {
+  if (Serial.available()) {
+    String line = Serial.readStringUntil('\n');
+    StaticJsonDocument&lt;4096&gt; doc;
+    if (!deserializeJson(doc, line)) {
+      JsonArray cells = doc["cells"];
+      for (int c = 0; c &lt; cells.size(); c++) {
+        JsonArray cell = cells[c];
+        // Raise pins for this cell
+        for (int i = 0; i &lt; N && i &lt; cell.size(); i++)
+          digitalWrite(PINS[i], cell[i] ? HIGH : LOW);
+        delay(300); // time per cell — adjust for your display
+      }
+      // Reset all pins after displaying
+      for (int i = 0; i &lt; N; i++) digitalWrite(PINS[i], LOW);
+      Serial.println("{\"status\":\"done\"}");
+    }
+  }
+}</textarea>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ HISTORY ══════════════════════════════ -->
+<div class="page" id="page-history">
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">History</div><div class="card-desc">Tap any item to reload it</div></div>
+      <button class="btn btn-sm btn-red" onclick="clearHistory()">🗑 Clear all</button>
+    </div>
+    <div id="hist-list"><div style="text-align:center;padding:30px;color:var(--text3);font-size:13px">No conversions yet</div></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ EXPORT ══════════════════════════════ -->
+<div class="page" id="page-export">
+  <div class="card">
+    <div class="card-title" style="margin-bottom:12px">Download files</div>
+    <div class="export-grid">
+      <button class="btn" onclick="exportTXT()">📄 Plain text .txt</button>
+      <button class="btn" onclick="exportBrailleTXT()">⠃ Braille unicode .txt</button>
+      <button class="btn" onclick="exportJSON()">{ } Braille data .json</button>
+      <button class="btn" onclick="exportHistCSV()">📊 History .csv</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:12px">Copy to clipboard</div>
+    <div class="export-grid">
+      <button class="btn" onclick="copyText()">📋 Plain text</button>
+      <button class="btn" onclick="copyBraille()">⠃ Braille unicode</button>
+      <button class="btn" onclick="copyJSON()">{ } JSON payload</button>
+      <button class="btn" onclick="copyShare()">🔗 Share link</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ SETTINGS ══════════════════════════════ -->
+<div class="page" id="page-settings">
+  <div class="card">
+    <div class="card-title" style="margin-bottom:4px">AI & OCR</div>
+    <div class="set-row"><div><div class="set-label">Handwriting model</div><div class="set-desc">TrOCR for messy writing, Tesseract for printed text</div></div><select id="s-model"><option value="trocr">TrOCR (handwriting)</option><option value="tesseract">Tesseract (printed)</option></select></div>
+    <div class="set-row"><div><div class="set-label">Auto-retry on low confidence</div><div class="set-desc">Automatically tries 5 image enhancement configs</div></div><input type="checkbox" id="s-autoretry" checked></div>
+    <div class="set-row"><div><div class="set-label">Confidence warning threshold</div></div><select id="s-confthresh"><option>50</option><option selected>65</option><option>80</option></select></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:4px">Braille display</div>
+    <div class="set-row"><div><div class="set-label">Preview size</div></div><select id="s-brsize" onchange="$('br-out').style.fontSize=this.value+'px'"><option value="16">Small</option><option value="22" selected>Medium</option><option value="28">Large</option><option value="36">Extra large</option></select></div>
+    <div class="set-row"><div><div class="set-label">Show pin matrix</div><div class="set-desc">Visual dot pattern for each braille cell</div></div><input type="checkbox" id="s-pins" checked onchange="onEdit()"></div>
+    <div class="set-row"><div><div class="set-label">Send page-by-page (PDF)</div><div class="set-desc">Send one PDF page at a time to device</div></div><input type="checkbox" id="s-paginated" checked></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:4px">Voice</div>
+    <div class="set-row"><div><div class="set-label">Auto-speak after extraction</div></div><input type="checkbox" id="s-autospeak"></div>
+    <div class="set-row"><div><div class="set-label">Speech language</div></div><select id="s-lang"><option value="en-IN" selected>English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></div>
+    <div class="set-row"><div><div class="set-label">Speech rate</div></div><select id="s-rate"><option value="0.7">Slow</option><option value="0.9" selected>Normal</option><option value="1.2">Fast</option></select></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:4px">Data</div>
+    <div class="set-row"><div><div class="set-label">Save history</div></div><input type="checkbox" id="s-savehist" checked></div>
+    <div class="set-row"><div><div class="set-label">Clear all data</div></div><button class="btn btn-sm btn-red" onclick="clearAllData()">🗑 Clear everything</button></div>
+  </div>
+</div>
+
+<script type="module">
+// ── Braille map ─────────────────────────────────────────────────────────
+const BMAP={' ':0x2800,'a':0x2801,'b':0x2803,'c':0x2809,'d':0x2819,'e':0x2811,'f':0x280B,'g':0x281B,'h':0x2813,'i':0x280A,'j':0x281A,'k':0x2805,'l':0x2807,'m':0x280D,'n':0x281D,'o':0x2815,'p':0x280F,'q':0x281F,'r':0x2817,'s':0x280E,'t':0x281E,'u':0x2825,'v':0x2827,'w':0x283A,'x':0x282D,'y':0x283D,'z':0x2835,'0':0x281A,'1':0x2801,'2':0x2803,'3':0x2809,'4':0x2819,'5':0x2811,'6':0x280B,'7':0x281B,'8':0x2813,'9':0x280A,'.':0x2832,',':0x2802,'?':0x2826,'!':0x2816,'-':0x2824,':':0x2812,';':0x2806};
+window.$=id=>document.getElementById(id);
+window.toBr=t=>t.toLowerCase().split('').map(c=>{const cp=BMAP[c];return cp?String.fromCodePoint(cp):(c==='\n'?'\n':'⠿');}).join('');
+window.bits=ch=>{const cp=ch.codePointAt(0);if(!cp||cp<0x2800||cp>0x28FF)return Array(8).fill(0);const v=cp-0x2800;return[v&1,(v>>1)&1,(v>>2)&1,(v>>3)&1,(v>>4)&1,(v>>5)&1,(v>>6)&1,(v>>7)&1];};
+
+// ── State ────────────────────────────────────────────────────────────────
+let imgEl=null,serialPort=null,wsConn=null,connected=false,curDevTab='ws';
+let recognition=null,isListening=false,vafr=null;
+let tfocrPipeline=null,modelLoaded=false;
+let history_=[];
+let pdfDoc=null,pdfPages=[],curPdfPage=0,pdfPageTexts=[];
+
+// ── Load history ─────────────────────────────────────────────────────────
+try{const h=localStorage.getItem('bhr2');if(h)history_=JSON.parse(h);}catch(e){}
+updateHistBadge();
+
+// ── Toast ─────────────────────────────────────────────────────────────────
+window.toast=msg=>{const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);};
+
+// ── Log ──────────────────────────────────────────────────────────────────
+window.lg=(msg,t='i',target='lg')=>{
+  const ts=new Date().toLocaleTimeString('en-IN',{hour12:false});
+  const c={i:'#4a5070',ok:'#00e5a0',e:'#f87171',s:'#5b9cf6',p:'#a78bfa'};
+  const el=$(target);
+  el.innerHTML+=`<div><span class="ts">${ts}</span><span style="color:${c[t]||c.i}">${msg}</span></div>`;
+  el.scrollTop=9999;
+};
+const lgDev=(m,t)=>lg(m,t,'dev-log');
+
+// ── Pages ─────────────────────────────────────────────────────────────────
+window.showPage=(id,el)=>{
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.ntab').forEach(t=>t.classList.remove('active'));
+  $('page-'+id).classList.add('active');
+  if(el)el.classList.add('active');
+  if(id==='history')renderHistory();
+};
+
+// ── Input mode ────────────────────────────────────────────────────────────
+window.switchInput=mode=>{
+  ['image','pdf','voice','type'].forEach(m=>{
+    $('ic-'+m).classList.toggle('active',m===mode);
+    $('sec-'+m).style.display=m===mode?'':'none';
+  });
+  if(mode==='voice')initVoice();
+};
+
+// ── Collapse ──────────────────────────────────────────────────────────────
+window.togglePreproc=()=>{
+  const body=$('preproc-body'),arrow=$('preproc-arrow');
+  const open=body.classList.toggle('open');
+  arrow.classList.toggle('open',open);
+};
+
+// ── Sliders ───────────────────────────────────────────────────────────────
+window.updSl=(id,v,sfx)=>{$(id).textContent=v+sfx;};
+
+// ── Enhancement modes ─────────────────────────────────────────────────────
+const MODES={
+  prescription:{scale:3,thresh:110,contrast:2.5,dn:2},
+  handwriting:{scale:2.5,thresh:130,contrast:2,dn:1},
+  notes:{scale:2,thresh:150,contrast:1.8,dn:1},
+  dark:{scale:2,thresh:80,contrast:3,dn:2},
+  auto:{scale:2,thresh:128,contrast:2,dn:1}
+};
+window.setMode=(mode,el)=>{
+  document.querySelectorAll('.pm').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  const m=MODES[mode]||MODES.auto;
+  $('sc').value=m.scale;$('sv').textContent=m.scale+'×';
+  $('th').value=m.thresh;$('tv').textContent=m.thresh;
+  $('ct').value=m.contrast;$('cv').textContent=m.contrast.toFixed(1)+'×';
+  $('dn').value=m.dn;$('dv').textContent=['off','on','strong'][m.dn];
+  reprocess();
+};
+
+// ── Image upload ──────────────────────────────────────────────────────────
+$('fi-img').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const url=URL.createObjectURL(f);
+  const img=new Image();
+  img.onload=()=>{imgEl=img;$('orig-img').src=url;$('previews').style.display='grid';reprocess();$('ocr-btn').disabled=false;$('retry-btn').disabled=false;$('img-badge').textContent='ready';$('img-badge').className='badge badge-ok';lg('Image loaded: '+f.name);};
+  img.src=url;
+  $('dz-img').querySelector('.dz-title').textContent=f.name;
+});
+['dragover','dragleave','drop'].forEach(ev=>{
+  $('dz-img').addEventListener(ev,e=>{
+    e.preventDefault();$('dz-img').classList.toggle('over',ev==='dragover');
+    if(ev==='drop'&&e.dataTransfer.files[0]){const dt=new DataTransfer();dt.items.add(e.dataTransfer.files[0]);$('fi-img').files=dt.files;$('fi-img').dispatchEvent(new Event('change'));}
+  });
+});
+
+// ── Preprocessing ─────────────────────────────────────────────────────────
+window.reprocess=(ov={})=>{
+  if(!imgEl)return $('proc-canvas');
+  const scale=ov.scale||parseFloat($('sc').value),thresh=ov.thresh!==undefined?ov.thresh:parseInt($('th').value),contrast=ov.contrast||parseFloat($('ct').value),dn=ov.dn!==undefined?ov.dn:parseInt($('dn').value);
+  const W=Math.min(imgEl.width*scale,4000),H=Math.round(imgEl.height*(W/(imgEl.width*scale))*scale);
+  const c=$('proc-canvas');c.width=W;c.height=H;
+  const ctx=c.getContext('2d');ctx.drawImage(imgEl,0,0,W,H);
+  let id=ctx.getImageData(0,0,W,H),d=id.data;
+  for(let i=0;i<d.length;i+=4){const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];d[i]=d[i+1]=d[i+2]=g;}
+  const f=contrast,ic=128*(1-f);
+  for(let i=0;i<d.length;i+=4){let v=d[i]*f+ic;d[i]=d[i+1]=d[i+2]=Math.max(0,Math.min(255,v));}
+  if(dn>0){
+    ctx.putImageData(id,0,0);
+    const tmp=ctx.getImageData(0,0,W,H),td=tmp.data,src=new Uint8ClampedArray(d),amt=dn===2?2.2:0.8,k=[0,-amt/4,0,-amt/4,1+amt,-amt/4,0,-amt/4,0];
+    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){let s=0;for(let ky=-1;ky<=1;ky++) for(let kx=-1;kx<=1;kx++) s+=src[((y+ky)*W+(x+kx))*4]*k[(ky+1)*3+(kx+1)];const idx=(y*W+x)*4;td[idx]=td[idx+1]=td[idx+2]=Math.max(0,Math.min(255,s));}
+    id=tmp;
+  }
+  const dd=id.data;for(let i=0;i<dd.length;i+=4){const v=dd[i]<thresh?0:255;dd[i]=dd[i+1]=dd[i+2]=v;}
+  ctx.putImageData(id,0,0);return c;
+};
+
+// ── Model definitions ─────────────────────────────────────────────────────
+const MODELS={
+  small:{
+    id:'Xenova/trocr-small-handwritten',
+    name:'TrOCR Small · Handwriting',
+    desc:'Fast, good for most handwriting. Loads in ~30s.',
+    size:'~90 MB',loadTime:'~30s',
+  },
+  base:{
+    id:'Xenova/trocr-base-handwritten',
+    name:'TrOCR Base · Handwriting',
+    desc:'Better accuracy for messy/doctor handwriting. Slower to load.',
+    size:'~350 MB',loadTime:'~2–3 min',
+  },
+  printed:{
+    id:'Xenova/trocr-small-printed',
+    name:'TrOCR Small · Printed Text',
+    desc:'Best for typed/printed text in photos. Fast load.',
+    size:'~90 MB',loadTime:'~30s',
+  }
+};
+let selectedModel='small';
+let loadedModels={};// cache per model id
+
+window.selectModel=(key,el)=>{
+  selectedModel=key;
+  document.querySelectorAll('.model-card').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  // update fills color
+  document.querySelectorAll('.mc-fill').forEach(f=>f.style.background='var(--border2)');
+  el.querySelectorAll('.mc-fill').forEach(f=>f.style.background='var(--green)');
+  const m=MODELS[key];
+  $('model-name-display').textContent=m.name;
+  $('model-desc-display').textContent=m.desc;
+  // check if already cached/loaded
+  if(loadedModels[key]){
+    tfocrPipeline=loadedModels[key];modelLoaded=true;
+    $('model-pill').textContent='ready ✓';$('model-pill').className='model-pill mp-ready';
+    $('cached-hint').style.display='inline';
+    lg('Switched to: '+m.name+' (cached)','ok');
+  } else {
+    modelLoaded=false;tfocrPipeline=null;
+    $('model-pill').textContent='not loaded';$('model-pill').className='model-pill mp-idle';
+    $('cached-hint').style.display='none';
+    lg('Selected: '+m.name+' ('+m.size+', '+m.loadTime+' first load)','p');
+  }
+};
+
+window.preloadModel=async()=>{
+  await loadTrOCR();
+};
+
+window.loadTrOCR=async()=>{
+  if(loadedModels[selectedModel]){
+    tfocrPipeline=loadedModels[selectedModel];modelLoaded=true;
+    $('model-pill').textContent='ready ✓';$('model-pill').className='model-pill mp-ready';
+    $('cached-hint').style.display='inline';
+    return true;
+  }
+  const m=MODELS[selectedModel];
+  $('model-pill').textContent='loading…';$('model-pill').className='model-pill mp-loading';
+  $('cached-hint').style.display='none';
+  lg('Loading '+m.name+' ('+m.size+') — '+m.loadTime+' first time…','p');
+  try{
+    const{pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.1/dist/transformers.min.js');
+    env.allowRemoteModels=true;
+    $('pb').style.display='block';$('plbl').textContent='Downloading '+m.name+'…';
+    const pipe=await pipeline('image-to-text',m.id,{
+      progress_callback:p=>{
+        if(p.progress!==undefined){
+          const pct=Math.round(p.progress);
+          $('pfill').style.width=pct+'%';
+          $('plbl').textContent='Downloading '+m.name+': '+pct+'% ('+m.size+')';
+        }
+      }
+    });
+    loadedModels[selectedModel]=pipe;
+    tfocrPipeline=pipe;modelLoaded=true;
+    $('model-pill').textContent='ready ✓';$('model-pill').className='model-pill mp-ready';
+    $('cached-hint').style.display='inline';
+    $('pb').style.display='none';
+    lg(m.name+' ready ✓','ok');
+    toast(m.name+' loaded ✓');
+    return true;
+  }catch(err){
+    $('model-pill').textContent='failed';$('model-pill').className='model-pill mp-error';
+    lg(m.name+' failed: '+err.message+' — falling back to Tesseract','e');
+    $('pb').style.display='none';return false;
+  }
+};
+
+// ── OCR ───────────────────────────────────────────────────────────────────
+window.doOCR=async()=>{
+  if(!imgEl)return;
+  const btn=$('ocr-btn');btn.disabled=true;btn.innerHTML='<span class="spin"></span> Loading AI…';
+  $('ocr-badge').textContent='running…';$('ocr-badge').className='badge badge-amber';
+  $('pb').style.display='block';
+  reprocess();
+  let text='',confidence=0;
+  const useModel=$('s-model').value;
+  if(useModel==='trocr'){
+    const ok=await loadTrOCR();
+    if(ok){
+      try{
+        btn.innerHTML='<span class="spin"></span> Recognising…';
+        $('plbl').textContent='Running TrOCR…';$('pfill').style.width='70%';
+        const result=await tfocrPipeline($('proc-canvas').toDataURL('image/png'));
+        text=result[0]?.generated_text||'';confidence=text.length>3?82:35;
+        $('pfill').style.width='100%';
+      }catch(err){lg('TrOCR error — falling back','e');const tb=await runTess($('proc-canvas'));text=tb.text;confidence=tb.conf;}
+    }else{const tb=await runTess($('proc-canvas'));text=tb.text;confidence=tb.conf;}
+  }else{const tb=await runTess($('proc-canvas'));text=tb.text;confidence=tb.conf;}
+  const clean=text.trim();
+  $('ta').value=clean;onEdit();showConf(confidence);
+  $('pb').style.display='none';
+  lg('Extracted '+clean.length+' chars (confidence '+confidence+'%)','ok');
+  if(clean)saveHistory(clean,toBr(clean),'photo');
+  if($('s-autospeak').checked&&clean)speakText();
+  if(confidence<parseInt($('s-confthresh').value)&&$('s-autoretry').checked){lg('Low confidence — auto-retrying…','p');setTimeout(autoRetry,400);}
+  btn.innerHTML='🧠 Extract text';btn.disabled=false;
+};
+
+window.runTess=async(canvas)=>{
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+  $('plbl').textContent='Running Tesseract…';
+  const worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text'){const p=Math.round(m.progress*100);$('pfill').style.width=p+'%';$('plbl').textContent='Tesseract: '+p+'%';}}});
+  await worker.setParameters({tessedit_pageseg_mode:'6'});
+  const res=await worker.recognize(blob);
+  await worker.terminate();
+  return{text:res.data.text,conf:Math.round(res.data.confidence)};
+};
+
+// ── Auto-retry ────────────────────────────────────────────────────────────
+window.autoRetry=async()=>{
+  if(!imgEl)return;
+  const btn=$('retry-btn');btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+  const rb=$('retry-banner');rb.style.display='block';rb.textContent='Testing 5 configurations…';
+  const configs=[
+    {name:'Prescription',scale:3,thresh:110,contrast:2.5,dn:2},
+    {name:'High contrast',scale:2.5,thresh:130,contrast:2,dn:1},
+    {name:'Large + sharpen',scale:4,thresh:120,contrast:2.2,dn:2},
+    {name:'Light bg',scale:2,thresh:165,contrast:1.5,dn:1},
+    {name:'Max contrast',scale:2,thresh:95,contrast:4,dn:2},
+  ];
+  let best=null,bestConf=0;
+  for(const cfg of configs){
+    rb.textContent='Testing: '+cfg.name+'…';
+    const canvas=reprocess(cfg);
+    const{text,conf}=await runTess(canvas);
+    lg('Config "'+cfg.name+'": '+conf+'%');
+    if(conf>bestConf){bestConf=conf;best={text,conf,cfg};}
+  }
+  if(best&&best.text.trim()){
+    $('ta').value=best.text.trim();onEdit();showConf(best.conf);
+    rb.textContent='✓ Best: "'+best.cfg.name+'" — '+best.conf+'% confidence';
+    $('sc').value=best.cfg.scale;$('sv').textContent=best.cfg.scale+'×';
+    $('th').value=best.cfg.thresh;$('tv').textContent=best.cfg.thresh;
+    $('ct').value=best.cfg.contrast;$('cv').textContent=best.cfg.contrast.toFixed(1)+'×';
+    $('dn').value=best.cfg.dn;$('dv').textContent=['off','on','strong'][best.cfg.dn];
+    reprocess();saveHistory(best.text.trim(),toBr(best.text.trim()),'photo');
+    lg('Best config: '+best.conf+'% ✓','ok');
+  }
+  btn.innerHTML='🔁 Auto-retry';btn.disabled=false;
+};
+
+window.showConf=conf=>{
+  $('conf-row').style.display='flex';$('conf-label').textContent='Confidence: '+conf+'%';
+  const bar=$('conf-bar');bar.style.width=conf+'%';
+  bar.style.background=conf>=75?'#00e5a0':conf>=55?'#fbbf24':'#f87171';
+  $('ocr-badge').textContent=conf+'%';
+  $('ocr-badge').className='badge '+(conf>=75?'badge-ok':conf>=55?'badge-amber':'badge-red');
+};
+
+// ── PDF SUPPORT ───────────────────────────────────────────────────────────
+const pdfjsLib=(await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.min.mjs')).default||window.pdfjsLib;
+if(pdfjsLib&&pdfjsLib.GlobalWorkerOptions){
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs';
+}
+
+$('fi-pdf').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(f.type!=='application/pdf'){toast('Please upload a PDF file');return;}
+  $('pdf-badge').textContent='loading…';$('pdf-badge').className='badge badge-amber';
+  $('pdf-progress').style.display='block';$('pdf-prog-title').textContent='Reading PDF…';
+  $('dz-pdf').querySelector('.dz-title').textContent=f.name;
+  lg('Loading PDF: '+f.name);
+  try{
+    const ab=await f.arrayBuffer();
+    pdfDoc=await pdfjsLib.getDocument({data:ab}).promise;
+    const numPages=pdfDoc.numPages;
+    if(numPages>50){toast('PDF has '+numPages+' pages — limiting to first 50');pdfPages=Array.from({length:50},(_,i)=>i+1);}
+    else pdfPages=Array.from({length:numPages},(_,i)=>i+1);
+    pdfPageTexts=new Array(pdfPages.length).fill('');
+    $('pdf-prog-count').textContent='0 / '+pdfPages.length+' pages';
+    $('pdf-badge').textContent=pdfPages.length+' pages';$('pdf-badge').className='badge badge-blue';
+    buildPagePills();
+    lg('PDF loaded: '+pdfPages.length+' pages','ok');
+    // Extract text from all pages
+    await extractAllPDFText();
+    $('pdf-stats').style.display='flex';$('pdf-actions').style.display='flex';$('pdf-page-nav').style.display='block';
+    loadPDFPage(0);
+  }catch(err){
+    $('pdf-badge').textContent='error';$('pdf-badge').className='badge badge-red';
+    lg('PDF error: '+err.message,'e');toast('Could not read PDF — try another file');
+  }
+});
+['dragover','dragleave','drop'].forEach(ev=>{
+  $('dz-pdf').addEventListener(ev,e=>{
+    e.preventDefault();$('dz-pdf').classList.toggle('over',ev==='dragover');
+    if(ev==='drop'&&e.dataTransfer.files[0]){const dt=new DataTransfer();dt.items.add(e.dataTransfer.files[0]);$('fi-pdf').files=dt.files;$('fi-pdf').dispatchEvent(new Event('change'));}
+  });
+});
+
+async function extractAllPDFText(){
+  let totalChars=0;
+  for(let i=0;i<pdfPages.length;i++){
+    const pgNum=pdfPages[i];
+    try{
+      const page=await pdfDoc.getPage(pgNum);
+      const content=await page.getTextContent();
+      const text=content.items.map(item=>item.str).join(' ').trim();
+      pdfPageTexts[i]=text;
+      totalChars+=text.length;
+    }catch(e){pdfPageTexts[i]='';}
+    // Update progress
+    const pct=Math.round(((i+1)/pdfPages.length)*100);
+    $('pdf-pfill').style.width=pct+'%';
+    $('pdf-prog-count').textContent=(i+1)+' / '+pdfPages.length+' pages';
+    $('pdf-prog-title').textContent='Extracting text…';
+    updatePagePill(i,'done');
+    if(i%5===0) await new Promise(r=>setTimeout(r,0)); // yield
+  }
+  // Update stats
+  const allText=pdfPageTexts.join(' ');
+  const braille=toBr(allText);
+  $('stat-pages').textContent=pdfPages.length;
+  $('stat-chars').textContent=totalChars.toLocaleString('en-IN');
+  $('stat-cells').textContent=[...braille].filter(c=>c!=='\n').length.toLocaleString('en-IN');
+  $('pdf-prog-title').textContent='Extraction complete ✓';
+  lg('PDF text extracted — '+totalChars+' total characters','ok');
+  buildPagePillNav();
+}
+
+function buildPagePills(){
+  $('page-pills').innerHTML=pdfPages.map((p,i)=>`<span class="page-pill" id="pp-${i}">P${p}</span>`).join('');
+}
+function buildPagePillNav(){
+  $('page-pill-nav').innerHTML=pdfPages.map((p,i)=>`<span class="page-pill done" id="ppn-${i}" onclick="loadPDFPage(${i})">${p}</span>`).join('');
+}
+function updatePagePill(i,cls){
+  const el=$('pp-'+i);if(el){el.className='page-pill '+cls;}
+  const el2=$('ppn-'+i);if(el2){el2.className='page-pill '+cls;}
+}
+window.loadPDFPage=i=>{
+  curPdfPage=i;
+  const text=pdfPageTexts[i]||'';
+  $('ta').value=text;onEdit();
+  $('cur-page-badge').textContent='Page '+pdfPages[i];
+  document.querySelectorAll('[id^="ppn-"]').forEach(el=>el.classList.remove('current'));
+  const cur=$('ppn-'+i);if(cur)cur.className='page-pill current';
+  $('prev-pg').disabled=i===0;$('next-pg').disabled=i===pdfPages.length-1;
+  lg('Loaded page '+pdfPages[i],'ok');
+};
+window.navPage=dir=>{const ni=curPdfPage+dir;if(ni>=0&&ni<pdfPages.length)loadPDFPage(ni);};
+window.convertAllPagesToBraille=()=>{
+  const allText=pdfPageTexts.join('\n\n');
+  $('ta').value=allText;onEdit();
+  toast('All pages loaded into braille ✓');
+  saveHistory(allText.substring(0,200)+'…',toBr(allText).substring(0,80),'pdf');
+};
+window.exportPDFBraille=()=>{
+  const lines=pdfPageTexts.map((t,i)=>'=== Page '+(i+1)+' ===\n'+toBr(t));
+  dlFile(lines.join('\n\n'),'braille-document.txt','text/plain');
+  toast('PDF braille exported ✓');
+};
+window.resetPDF=()=>{pdfDoc=null;pdfPages=[];pdfPageTexts=[];curPdfPage=0;$('pdf-progress').style.display='none';$('pdf-stats').style.display='none';$('pdf-actions').style.display='none';$('pdf-page-nav').style.display='none';$('pdf-badge').textContent='no file';$('pdf-badge').className='badge';$('dz-pdf').querySelector('.dz-title').textContent='Drop PDF here or tap to upload';$('ta').value='';onEdit();};
+
+// ── Voice ─────────────────────────────────────────────────────────────────
+function initVoice(){
+  if(!('webkitSpeechRecognition' in window||'SpeechRecognition' in window)){$('voice-badge').textContent='not supported';lg('Web Speech needs Chrome','e');return;}
+  if(recognition)return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  recognition=new SR();recognition.continuous=true;recognition.interimResults=true;recognition.lang='en-IN';
+  recognition.onstart=()=>{isListening=true;$('mic-btn').classList.add('active');$('mic-btn').innerHTML='🔴';$('mic-label').textContent='Listening — click to stop';$('voice-badge').textContent='listening';$('voice-badge').className='badge badge-amber';$('vbars').style.display='flex';animV();};
+  recognition.onresult=e=>{let f='',it='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript;else it+=e.results[i][0].transcript;}$('interim').textContent=it;if(f){$('ta').value=($('ta').value+' '+f).trim();onEdit();$('interim').textContent='';saveHistory($('ta').value,toBr($('ta').value),'voice');}};
+  recognition.onend=()=>{isListening=false;$('mic-btn').classList.remove('active');$('mic-btn').innerHTML='🎙️';$('mic-label').textContent='Click to start speaking';$('voice-badge').textContent='ready';$('voice-badge').className='badge badge-ok';$('vbars').style.display='none';cancelAnimationFrame(vafr);};
+  recognition.onerror=e=>lg('Voice: '+e.error,'e');
+}
+window.toggleMic=()=>{if(!recognition)initVoice();if(!recognition)return;if(isListening)recognition.stop();else recognition.start();};
+function animV(){['vb1','vb2','vb3','vb4','vb5'].forEach(id=>{$(id).style.height=(4+Math.random()*18)+'px';});vafr=requestAnimationFrame(animV);}
+
+// ── TTS ───────────────────────────────────────────────────────────────────
+window.speakText=()=>{
+  const t=$('ta').value.trim();if(!t)return;
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);
+  u.lang=$('s-lang').value;u.rate=parseFloat($('s-rate').value);
+  u.onstart=()=>lg('Speaking…','p');u.onend=()=>lg('Done','ok');
+  window.speechSynthesis.speak(u);
+};
+
+// ── Braille ───────────────────────────────────────────────────────────────
+window.onEdit=()=>{
+  const t=$('ta').value,br=toBr(t);
+  $('br-out').textContent=br||'⠀';
+  const n=[...br].filter(c=>c!=='\n').length;
+  $('br-badge').textContent=n.toLocaleString('en-IN')+' cells';
+  if($('s-pins').checked){
+    const grid=$('pins');grid.innerHTML='';
+    [...br.replace(/\n/g,' ')].slice(0,48).forEach(ch=>{
+      const b=bits(ch),cell=document.createElement('div');cell.className='cell';
+      [0,3,1,4,2,5,6,7].forEach(i=>{const d=document.createElement('div');d.className='dot'+(b[i]?' on':'');cell.appendChild(d);});
+      grid.appendChild(cell);
+    });
+  }else $('pins').innerHTML='';
+  $('send-btn').disabled=!connected||!t.trim();
+};
+
+window.resetAll=()=>{
+  imgEl=null;$('ta').value='';onEdit();
+  $('img-badge').textContent='no image';$('img-badge').className='badge';
+  $('ocr-badge').textContent='waiting';$('ocr-badge').className='badge';
+  $('ocr-btn').disabled=true;$('retry-btn').disabled=true;
+  $('previews').style.display='none';$('pb').style.display='none';
+  $('pfill').style.width='0%';$('conf-row').style.display='none';
+  $('retry-banner').style.display='none';
+  $('dz-img').querySelector('.dz-title').textContent='Drop image here or tap to upload';
+};
+
+// ── Device ────────────────────────────────────────────────────────────────
+const setConn=(yes,label)=>{
+  connected=yes;
+  ['cdot','cdot2'].forEach(id=>{$(id).className='sdot'+(yes?' on':'');});
+  ['clbl','clbl2'].forEach(id=>{$(id).textContent=label;});
+  $('send-btn').disabled=!yes||!$('ta').value.trim();
+};
+window.switchDevTab=(name,el)=>{
+  curDevTab=name;['ws','serial','ble'].forEach(t=>{$('dt-'+t).style.display=t===name?'':'none';});
+  document.querySelectorAll('.dtab').forEach(t=>t.classList.remove('active'));el.classList.add('active');
+};
+window.connWS=()=>{
+  const ip=$('ws-ip').value.trim(),port=$('ws-port').value.trim()||'8765';
+  if(!ip){toast('Enter your Pi IP address');return;}
+  const url='ws://'+ip+':'+port;lgDev('Connecting to '+url+'…');
+  try{
+    wsConn=new WebSocket(url);
+    wsConn.onopen=()=>{setConn(true,'Pi @ '+ip);lgDev('Connected to Pi ✓','ok');toast('Connected to Raspberry Pi ✓');};
+    wsConn.onclose=()=>{setConn(false,'disconnected');lgDev('Disconnected');};
+    wsConn.onerror=()=>lgDev('Connection failed — check Pi IP & server is running','e');
+    wsConn.onmessage=m=>{try{const d=JSON.parse(m.data);lgDev('Pi: '+JSON.stringify(d),'ok');}catch(e){}};
+    ['cdot','cdot2'].forEach(id=>{$(id).className='sdot connecting';});
+  }catch(e){lgDev('WS error: '+e.message,'e');}
+};
+window.disconnDev=()=>{if(wsConn)wsConn.close();setConn(false,'disconnected');};
+window.testConn=()=>{
+  if(!wsConn||wsConn.readyState!==1){lgDev('Not connected','e');return;}
+  wsConn.send(JSON.stringify({test:true,braille:toBr('hello'),cells:[...toBr('hello')].map(c=>bits(c)),ts:Date.now()}));
+  lgDev('Test signal sent ✓','ok');toast('Test sent!');
+};
+window.connSerial=async()=>{
+  if(!navigator.serial){lgDev('Web Serial needs Chrome/Edge','e');return;}
+  try{serialPort=await navigator.serial.requestPort();await serialPort.open({baudRate:parseInt($('baud').value)});setConn(true,'USB serial');lgDev('Serial connected ✓','ok');toast('Serial connected ✓');}
+  catch(e){lgDev('Serial: '+e.message,'e');}
+};
+window.connBLE=async()=>{
+  if(!navigator.bluetooth){lgDev('Needs Chrome with Bluetooth','e');return;}
+  try{const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[]});await d.gatt.connect();setConn(true,'BLE: '+d.name);lgDev('BLE: '+d.name+' ✓','ok');toast('BLE connected ✓');}
+  catch(e){lgDev('BLE: '+e.message,'e');}
+};
+window.sendDev=async()=>{
+  const text=$('ta').value.trim();if(!text)return;
+  const br=toBr(text),payload=JSON.stringify({text,braille:br,cells:[...br].map(c=>bits(c)),ts:Date.now()});
+  const bytes=new TextEncoder().encode(payload+'\n');
+  ['cdot','cdot2'].forEach(id=>{$(id).className='sdot sending';});
+  lg('Sending '+[...br].length+' cells…','s');
+  try{
+    if(curDevTab==='ws'&&wsConn&&wsConn.readyState===1)wsConn.send(payload);
+    else if(curDevTab==='serial'&&serialPort){const w=serialPort.writable.getWriter();await w.write(bytes);w.releaseLock();}
+    else lg('[DEMO] '+payload.substring(0,80)+'…','s');
+    setTimeout(()=>{['cdot','cdot2'].forEach(id=>{$(id).className='sdot on';});lg('Sent ✓','ok');},500);
+  }catch(e){['cdot','cdot2'].forEach(id=>{$(id).className='sdot on';});lg('Send error: '+e.message,'e');}
+};
+
+// ── History ───────────────────────────────────────────────────────────────
+function saveHistory(text,braille,source='text'){
+  if(!$('s-savehist').checked)return;
+  history_.unshift({text,braille,source,ts:Date.now()});
+  if(history_.length>20)history_.pop();
+  try{localStorage.setItem('bhr2',JSON.stringify(history_));}catch(e){}
+  updateHistBadge();
+}
+function updateHistBadge(){const b=$('hist-badge');if(!b)return;b.textContent=history_.length;b.classList.toggle('show',history_.length>0);}
+window.renderHistory=()=>{
+  const el=$('hist-list');
+  if(!history_.length){el.innerHTML='<div style="text-align:center;padding:30px;color:var(--text3);font-size:13px">No conversions yet — try extracting some text</div>';return;}
+  const icons={photo:'📷',pdf:'📄',voice:'🎙️',text:'⌨️'};
+  el.innerHTML=history_.map((h,i)=>`
+    <div class="hist-item" onclick="loadHist(${i})">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div style="flex:1">
+          <div class="hist-text">${h.text.substring(0,120)}${h.text.length>120?'…':''}</div>
+          <div class="hist-braille">${h.braille.substring(0,28)}${h.braille.length>28?'…':''}</div>
+        </div>
+      </div>
+      <div class="hist-meta"><span class="hist-source">${icons[h.source]||'📝'} ${h.source}</span>${new Date(h.ts).toLocaleString('en-IN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</div>
+    </div>`).join('');
+};
+window.loadHist=i=>{$('ta').value=history_[i].text;onEdit();showPage('convert',document.querySelector('.ntab'));toast('Loaded from history ✓');};
+window.clearHistory=()=>{history_=[];try{localStorage.removeItem('bhr2');}catch(e){}updateHistBadge();renderHistory();toast('History cleared');};
+window.clearAllData=()=>{history_=[];try{localStorage.clear();}catch(e){}updateHistBadge();toast('Cleared ✓');};
+
+// ── Export ────────────────────────────────────────────────────────────────
+const dlFile=(c,n,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:m}));a.download=n;a.click();};
+window.exportTXT=()=>{const t=$('ta').value.trim();if(!t){toast('No text to export');return;}dlFile(t,'braille-text.txt','text/plain');toast('Downloaded ✓');};
+window.exportBrailleTXT=()=>{const t=$('ta').value.trim();if(!t){toast('No text');return;}dlFile(toBr(t),'braille-unicode.txt','text/plain');toast('Downloaded ✓');};
+window.exportJSON=()=>{const t=$('ta').value.trim();if(!t){toast('No text');return;}dlFile(JSON.stringify({text:t,braille:toBr(t),cells:[...toBr(t)].map(c=>bits(c)),exported:new Date().toISOString()},null,2),'braille.json','application/json');toast('Downloaded ✓');};
+window.exportHistCSV=()=>{if(!history_.length){toast('No history');return;}dlFile([['time','source','text','braille'],...history_.map(h=>[new Date(h.ts).toISOString(),h.source,'"'+h.text.replace(/"/g,'""')+'"','"'+h.braille+'"'])].map(r=>r.join(',')).join('\n'),'history.csv','text/csv');toast('Downloaded ✓');};
+window.copyText=()=>navigator.clipboard.writeText($('ta').value.trim()).then(()=>toast('Copied ✓'));
+window.copyBraille=()=>navigator.clipboard.writeText(toBr($('ta').value.trim())).then(()=>toast('Braille copied ✓'));
+window.copyJSON=()=>navigator.clipboard.writeText(JSON.stringify({text:$('ta').value.trim(),braille:toBr($('ta').value.trim())},null,2)).then(()=>toast('JSON copied ✓'));
+window.copyShare=()=>navigator.clipboard.writeText('https://kgauravt6-dotcom.github.io/text-to-braille').then(()=>toast('Link copied ✓'));
+window.copyPiCode=()=>navigator.clipboard.writeText($('pi-code').value).then(()=>toast('Pi code copied ✓'));
+window.copyArduino=()=>navigator.clipboard.writeText($('arduino-code').value).then(()=>toast('Arduino code copied ✓'));
+
+lg('BrailleReach ready — all tools free & open source ✓','ok');
+</script>
+</body>
+</html>
